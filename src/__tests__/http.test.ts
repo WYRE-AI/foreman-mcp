@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
 import { request } from "node:http";
 import { isLoopbackBindHost, resolveS2sSecret, startHttpTransport } from "../index.js";
+import { resetS2sVerificationForTests } from "../s2s-verify.js";
 
 // Obviously fake, not a real secret.
 const FAKE_SECRET = "fake-test-secret-".padEnd(40, "0");
@@ -78,10 +79,14 @@ function send(port: number, opts: { host?: string; path?: string; body?: string;
 
 function s2sHeader(secret: string): string {
   const t = Math.floor(Date.now() / 1000);
-  return `t=${t},v1=${createHmac("sha256", secret).update(`t=${t}`).digest("hex")}`;
+  const nonce = "0123456789abcdef0123456789abcdef";
+  return `t=${t},n=${nonce},v1=${createHmac("sha256", secret).update(`t=${t}:n=${nonce}`).digest("hex")}`;
 }
 
 let server: Server | undefined;
+beforeEach(() => {
+  resetS2sVerificationForTests();
+});
 afterEach(async () => {
   vi.unstubAllEnvs();
   await new Promise<void>((r) => (server ? server.close(() => r()) : r()));
@@ -127,11 +132,29 @@ describe("Host header check (DNS rebinding)", () => {
 });
 
 describe("S2S enforcement", () => {
+  beforeEach(() => {
+    resetS2sVerificationForTests();
+  });
+
   it("rejects /mcp without a valid X-Gateway-S2S header and accepts a signed one", async () => {
     const port = await start({ CONDUIT_S2S_SECRET: FAKE_SECRET });
     expect((await send(port, { body: INIT, headers: ACCEPT })).status).toBe(401);
     expect((await send(port, { body: INIT, headers: { ...ACCEPT, "X-Gateway-S2S": s2sHeader("some-other-fake-secret-value-0123456789") } })).status).toBe(401);
     expect((await send(port, { body: INIT, headers: { ...ACCEPT, "X-Gateway-S2S": s2sHeader(FAKE_SECRET) } })).status).toBe(200);
+  });
+
+  it("rejects a valid signature presented again for the same proof", async () => {
+    const port = await start({ CONDUIT_S2S_SECRET: FAKE_SECRET });
+    const headers = { ...ACCEPT, "X-Gateway-S2S": s2sHeader(FAKE_SECRET) };
+    expect((await send(port, { body: INIT, headers })).status).toBe(200);
+    expect((await send(port, { body: INIT, headers })).status).toBe(401);
+  });
+});
+
+describe("HTTP request handling", () => {
+  it("rejects an invalid request target with 400 without crashing the listener", async () => {
+    const port = await start({ MCP_ALLOW_INSECURE_DEV: "1" });
+    expect((await send(port, { path: "//", body: "{}" })).status).toBe(400);
   });
 });
 

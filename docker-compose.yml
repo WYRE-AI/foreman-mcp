@@ -6,7 +6,7 @@ services:
     environment:
       - MCP_TRANSPORT=http
       - MCP_HTTP_PORT=8080
-      - MCP_HTTP_HOST=0.0.0.0
+      - MCP_HTTP_HOST=127.0.0.1
       # Gateway mode: credentials arrive per request in X-Foreman-Username / X-Foreman-Token.
       - AUTH_MODE=gateway
       - FOREMAN_BASE_URL=${FOREMAN_BASE_URL:?set FOREMAN_BASE_URL}
