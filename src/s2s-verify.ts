@@ -23,10 +23,18 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export const S2S_HEADER = "x-gateway-s2s";
 
 const HEADER_VALUE_RE = /^t=(\d{1,15}),n=([0-9a-f]{32}),v1=([0-9a-f]{64})$/;
-const usedProofs = new Set<string>();
+const usedProofs = new Map<string, number>();
 
 export function resetS2sVerificationForTests(): void {
   usedProofs.clear();
+}
+
+function evictExpiredProofs(nowSeconds: number): void {
+  for (const [proofId, expiresAt] of usedProofs) {
+    if (expiresAt < nowSeconds) {
+      usedProofs.delete(proofId);
+    }
+  }
 }
 
 export function verifyS2sHeader(
@@ -41,12 +49,14 @@ export function verifyS2sHeader(
   const nonce = match[2];
   const providedSignature = match[3];
   if (!Number.isSafeInteger(t)) return false;
-  if (Math.abs(Math.floor(Date.now() / 1000) - t) > maxSkewSeconds) return false;
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  evictExpiredProofs(nowSeconds);
+  if (Math.abs(nowSeconds - t) > maxSkewSeconds) return false;
   const expected = createHmac("sha256", secret).update(`t=${t}:n=${nonce}`).digest();
   const provided = Buffer.from(providedSignature, "hex");
   if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return false;
   const proofId = `${t}:${nonce}:${providedSignature}`;
   if (usedProofs.has(proofId)) return false;
-  usedProofs.add(proofId);
+  usedProofs.set(proofId, t + maxSkewSeconds);
   return true;
 }
