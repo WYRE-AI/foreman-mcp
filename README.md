@@ -1,7 +1,7 @@
 # Foreman MCP Server
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Node.js](https://img.shields.io/badge/Node.js-%5E22.14%20%7C%7C%20%3E%3D24.10-brightgreen.svg)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-%5E22.14%20%7C%7C%20%5E24.10%20%7C%7C%20%3E%3D26-brightgreen.svg)](https://nodejs.org/)
 
 An independent [Model Context Protocol](https://modelcontextprotocol.io/) server that exposes the documented Foreman REST API as MCP tools.
 
@@ -22,7 +22,7 @@ docker run -i --rm \
 
 The image defaults to the HTTP transport in gateway mode, so stdio clients must set `MCP_TRANSPORT=stdio` and `AUTH_MODE=env` as shown. For HTTP, use [`docker-compose.yml`](docker-compose.yml).
 
-From source (Node.js `^22.14.0 || >=24.10.0`):
+From source (Node.js `^22.14.0 || ^24.10.0 || >=26.0.0`):
 
 ```bash
 git clone https://github.com/WYRE-AI/foreman-mcp.git
