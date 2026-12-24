@@ -24,9 +24,11 @@ export const S2S_HEADER = "x-gateway-s2s";
 
 const HEADER_VALUE_RE = /^t=(\d{1,15}),n=([0-9a-f]{32}),v1=([0-9a-f]{64})$/;
 const usedProofs = new Map<string, number>();
+let lastEvictionSecond = -1;
 
 export function resetS2sVerificationForTests(): void {
   usedProofs.clear();
+  lastEvictionSecond = -1;
 }
 
 function evictExpiredProofs(nowSeconds: number): void {
@@ -50,11 +52,17 @@ export function verifyS2sHeader(
   const providedSignature = match[3];
   if (!Number.isSafeInteger(t)) return false;
   const nowSeconds = Math.floor(Date.now() / 1000);
-  evictExpiredProofs(nowSeconds);
   if (Math.abs(nowSeconds - t) > maxSkewSeconds) return false;
   const expected = createHmac("sha256", secret).update(`t=${t}:n=${nonce}`).digest();
   const provided = Buffer.from(providedSignature, "hex");
   if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) return false;
+  // Only gateway-signed proofs reach the replay cache, so unauthenticated callers
+  // cannot make the listener scan it. Evict only when the clock second advances,
+  // which bounds the O(n) sweep to once per second instead of once per request.
+  if (nowSeconds !== lastEvictionSecond) {
+    evictExpiredProofs(nowSeconds);
+    lastEvictionSecond = nowSeconds;
+  }
   const proofId = `${t}:${nonce}:${providedSignature}`;
   if (usedProofs.has(proofId)) return false;
   usedProofs.set(proofId, t + maxSkewSeconds);
